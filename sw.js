@@ -33,7 +33,8 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        return k === CACHE ? null : caches.delete(k);
+        /* 同一個網域（yuns7581.github.io）的其他工具也有快取，只清自己的舊版 */
+        return (k === CACHE || k.indexOf('cy-toolbox-') !== 0) ? null : caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
