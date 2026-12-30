@@ -1,14 +1,15 @@
-/* 圖影轉PDF.HTML報告 Service Worker  C2.28
+/* 圖影轉PDF.HTML報告 Service Worker  C3.0
    ─────────────────────────────────────────────
-   改版流程：改完 index.html 之後，把下面 CACHE 的版本號一起改掉。
+   改版流程：改完 index.html 之後，把下面 VER 的版本號一起改掉（要和 index.html 標題列的版次相同）。
    不改的話舊快取不會失效，你會以為更新沒生效。            */
-const CACHE = 'cy-toolbox-C2.28';
+const VER = 'C3.0';
+const CACHE = 'cy-toolbox-' + VER;
 
 const ASSETS = [
   './',
   './index.html',
-  './imgkit.html',
-  './viewer.html',
+  './imgkit.html?v=' + VER,
+  './viewer.html?v=' + VER,
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png'
@@ -75,10 +76,6 @@ self.addEventListener('fetch', function (e) {
       var files = fd.getAll('file').filter(function (f) { return f && f.name; });
       if (files.length) {
         await hoSave(files);
-        var allPdf = files.every(function (f) {
-          return f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
-        });
-        if (allPdf) to = './viewer.html#open=1';
       }
     } catch (err) { /* 讀不到就照樣進工具箱，由頁面顯示訊息 */ }
     return Response.redirect(to, 303);
@@ -95,8 +92,18 @@ self.addEventListener('fetch', function (e) {
   if (/manifest\.webmanifest$/.test(uu.pathname)) return;
 
   /* 網頁本身走「網路優先」：有訊號一定拿到最新版，沒訊號才回退快取。
-     index.html 與 viewer.html 兩頁共用這條路徑，各自存自己的快取。 */
+      */
   if (req.mode === 'navigate') {
+    /* C3.0：內嵌工具（imgkit／viewer）網址帶版次，同一版直接用快取，訊號差也是秒開 */
+    if (/\/(imgkit|viewer)\.html$/.test(uu.pathname) && uu.searchParams.get('v')) {
+      e.respondWith(caches.match(req).then(function (hit) {
+        return hit || fetch(req).then(function (res) {
+          if (res && res.ok) { var copy = res.clone(); e.waitUntil(caches.open(CACHE).then(function (c) { return c.put(req, copy); })); }
+          return res;
+        }).catch(function () { return caches.match(req, { ignoreSearch: true }); });
+      }));
+      return;
+    }
     e.respondWith(
       fetch(req).then(function (res) {
         var copy = res.clone();

@@ -1,30 +1,29 @@
-# 現場工具箱 C2.0 — PWA 部署說明
+# 圖影轉PDF.HTML報告 C3.0 — PWA 部署說明
 
-## 檔案清單（7 個，全部放同一層）
+## C3.0 改了什麼
+
+所有功能共用一張「工作桌」：加入檔案 → 點縮圖選取 → 按功能 → 「✓ 完成」自動放回原位（可復原）。
+標註、圖片工具、影片、PDF 工具都是疊在工作桌上的圖層，不再跳頁，也不用重新選檔。
+
+## 檔案清單（全部放同一層，共 9 個）
 
 | 檔案 | 用途 | 可否改名 |
 |---|---|---|
-| `index.html` | 工具箱本體（壓縮／標註／轉 PDF） | **不可**，GitHub Pages 靠這個名字當首頁 |
-| `viewer.html` | 現場 PDF 檢視器（2.5 MB，內含 pdf.js 與 23 個 CJK CMap） | **不可**，兩頁互相連結 |
-| `sw.js` | Service Worker，負責離線快取 | **不可**，`index.html` 內寫死路徑 |
-| `manifest.webmanifest` | App 名稱、圖示、分享目標、檔案處理器 | **不可**。C2.0 起 SW 不再快取它，永遠直通網路 |
-| `icon-192.png` | 主畫面圖示 | 不建議 |
-| `icon-512.png` | 高解析圖示、啟動畫面 | 不建議 |
-| `icon-maskable-512.png` | Android 自適應圖示（會被裁成圓形／方形） | 不建議 |
-
-本機備份請把 `index.html` 另存一份為 `20260911_現場工具箱_C2.0.html`，維持版次可追溯。
+| `index.html` | 主程式（工作桌、標註、影片、輸出） | **不可** |
+| `imgkit.html` | 圖片工具（內嵌在主程式裡） | **不可** |
+| `viewer.html` | PDF 工具（內嵌在主程式裡） | **不可** |
+| `sw.js` | 離線快取 | **不可**，檔名一律小寫 |
+| `manifest.webmanifest` | App 名稱、圖示、分享目標、檔案處理器 | **不可** |
+| `icon-192.png`、`icon-512.png`、`icon-maskable-512.png` | 圖示 | 不建議 |
+| `README_部署說明.md` | 本檔 | — |
 
 ---
 
 ## 部署步驟
 
 1. 進入 GitHub repo `yuns7581/cy-pdf`
-2. **Add file → Upload files**，把上面 7 個檔案一次拖進去
-3. 如果 repo 根目錄已經有舊的 `index.html`，直接覆蓋
-4. Commit 後等 1–2 分鐘，開 `https://yuns7581.github.io/cy-pdf/`
-
-> 若工具箱不想放在根目錄，可以建一個子資料夾（例如 `/tools/`）把 6 個檔案放進去，網址變成
-> `https://yuns7581.github.io/cy-pdf/tools/`。manifest 和 SW 全部用相對路徑，子目錄一樣能跑。
+2. **Add file → Upload files**，把有更新的檔案**一次拖進去、同一次 Commit**（index、imgkit、viewer 版次要一致）
+3. 等 1–2 分鐘，開 `https://yuns7581.github.io/cy-pdf/`，標題列右邊應顯示新版次
 
 ---
 
@@ -41,25 +40,23 @@
 
 ## 更新流程
 
-改完 `index.html` 之後，**一定要同步改 `sw.js` 第 3 行的版本號**：
+改版時這 3 處版次要一起改：
 
-```js
-const CACHE = 'cy-toolbox-C2.0';   // → 改成 C2.1
-```
+| 位置 | 內容 |
+|---|---|
+| `index.html` `<title>` | `圖影轉PDF.HTML報告 C3.x` |
+| `index.html` 標題列 `.ver` | `C3.x`（內嵌工具網址、網頁報告的版次都由這裡帶出） |
+| `sw.js` | `const VER = 'C3.x'` |
 
-不改這行的話，Service Worker 會繼續餵舊快取，你會以為更新沒生效。
-
-改完上傳後，**有網路時開啟一定會拿到最新的 HTML**（C1.3 起網頁本身改成網路優先），圖示和 manifest 則會在背景更新，下次開啟生效。
+`sw.js` 的 `VER` 沒改，內嵌的圖片工具、PDF 工具會繼續用舊快取。
 
 ### 從其他 App 送檔案進來
 - **Android**：安裝後在檔案管理員長按檔案 →「分享」→ 現場工具箱。PWA 無法掛進「使用應用程式開啟」（那需要原生 App），分享選單是唯一可行的路。
 - **Windows 11／桌面**：安裝後 PDF 的「開啟方式」會出現現場工具箱，第一次使用時瀏覽器會要求確認。
 - 修改 manifest 後 Android 要重新產生 WebAPK：**移除主畫面圖示 → 重新安裝**，否則分享選單不會出現。
 
-### 兩頁一個 App
-`index.html` 和 `viewer.html` 同源同 scope，主畫面只會有一個圖示。
-`viewer.html` **不在 install 的預抓清單裡**（2.5 MB 會拖慢安裝），改由 `index.html` 載入完 6 秒後在背景補快取。
-所以第一次裝完後，讓工具箱在有網路的情況下開著十來秒，檢視器就會進快取、之後離線可用。
+### 內嵌工具的快取
+`imgkit.html`、`viewer.html` 以 `?v=版次` 的網址載入，同一版次直接讀快取（訊號差也能立即開），換版次才重新下載。
 
 ### 只有一種情況要手動清快取
 如果那台裝置在 C1.2 或更早就開過這個網址，SW 快取裡可能卡著舊檔：

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d6b6e">
-<title>圖片工具 C1.8</title>
+<title>圖片工具 C1.9</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d6b6e'/%3E%3Crect x='14' y='18' width='36' height='28' rx='3' fill='none' stroke='%23fff' stroke-width='4'/%3E%3Cpath d='M18 42l9-10 7 7 5-5 7 8' fill='none' stroke='%23f2b33d' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -21,6 +21,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 header.top{position:sticky;top:0;z-index:20;background:var(--teal);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 0}
 .top .row{display:flex;align-items:baseline;gap:10px;max-width:1180px;margin:0 auto}
 .emb header.top{padding-top:2px}.emb .top .row{display:none}.emb nav.tabs{margin-top:0}
+.job header.top,.job .pick[data-pick],.job .intro,.job .results,.job #bar-run,.job #pt-out,.job #pt-resbtn,.job #pt-drawer,.job #pt-open{display:none!important}
+.job main{padding-top:10px}
+.job .bar{display:none}.job.busy .bar,.job.busy body.pt-on .bar{display:block}
 .btn.host{background:#fff4e6;border-color:#f2b33d;color:#7a4b00}
 .top h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
 .top .ver{font-size:12px;opacity:.75}
@@ -215,7 +218,7 @@ body.pt-focus #p-paint #pt-fs{background:var(--teal);color:#fff;border-color:var
 </head>
 <body>
 <header class="top">
-  <div class="row"><h1>圖片工具</h1><span class="ver">C1.8</span><span class="local">全部在本機處理，不上傳</span></div>
+  <div class="row"><h1>圖片工具</h1><span class="ver">C1.9</span><span class="local">全部在本機處理，不上傳</span></div>
   <nav class="tabs" role="tablist" id="tabs">
     <button role="tab" data-t="conv">格式轉換</button>
     <button role="tab" data-t="splice">拼接</button>
@@ -544,6 +547,7 @@ function toHost(list, dest) {
   else { P.TB.go('PDF'); P.PDF.addFiles(files); P.TB.toast('已加入照片清單 ' + files.length + ' 個', 2600); }
 }
 const RS = {}, FLS = {};
+let JOB = null;   /* 工作桌模式：{tool, nm}，由外殼 IK.open 開始、IK.close 結束 */
 /* ========== ZIP 解壓（只讀目錄與需要的片段） ========== */
 const ZIP_OK = /\.(jpe?g|png|webp|gif|bmp|ico|avif|svg|heic|heif|tiff?|psd|psb|apng|cr2|cr3|crw|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|dcr|mrw|mef|mos|x3f|rwl|gpr|mp4|mov|m4v|webm)$/i;
 const ZMIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
@@ -614,6 +618,7 @@ const extOf = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1)
 function ymd(d = new Date()) { return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
 /* 共用每日流水號：與現場工具箱、錄音剪接同一組 tbSeq（{d:日期, n:序號}），取目前號碼後 +1 */
 function nextSerial() {
+  if (JOB) return JOB.nm || '圖片';   /* 工作桌模式：中間產物不占用每日流水號 */
   try { const T = window.parent && window.parent !== window && window.parent.TB;
         if (T && T.seqName) { const nm = T.seqName(); T.seqBump(); return nm; } } catch (e) {}
   const today = ymd(); let n = 0;
@@ -787,7 +792,7 @@ async function shareFiles(list) {
 /* ========== 結果清單 ========== */
 class Results {
   constructor(box, title = '結果') { this.box = box; this.title = title; this.items = []; RS[(box && box.id || '').split('-')[0]] = this; }
-  clear() { this.items.forEach(r => r.url && URL.revokeObjectURL(r.url)); this.items = []; this.box.innerHTML = ''; }
+  clear() { this.items.forEach(r => r.url && URL.revokeObjectURL(r.url)); this.items = []; this.src = null; this.box.innerHTML = ''; }
   head() {
     if (this._h && this._h.isConnected) return this.updHead();
     this._cnt = el('b'); this._zip = el('button', { class: 'btn sm', onclick: () => this.zipAll() }, '全部下載 ZIP');
@@ -810,7 +815,7 @@ class Results {
     this.head();
     const taken = new Set(this.items.map(r => r.name)); let k = 2; const n0 = name;
     while (taken.has(name)) name = baseName(n0) + '_' + (k++) + '.' + extOf(n0);
-    const r = { name, blob, url: URL.createObjectURL(blob) };
+    const r = { name, blob, url: URL.createObjectURL(blob), hid: this.src ? this.src.hid : 0 };
     this.items.push(r);
     const isImg = /^image\//.test(blob.type);
     const th = el('div', { class: 'th' });
@@ -852,11 +857,12 @@ const Bar = {
   async run(arg) {
     const t = Tools[curTool]; if (!t || this.job) return;
     const job = this.job = { cancel: false };
-    $('#bar-run').disabled = true; $('#bar-cancel').hidden = false; this.prog(0);
+    $('#bar-run').disabled = true; $('#bar-cancel').hidden = false; this.prog(0); document.documentElement.classList.add('busy');
+    this.lastErr = '';
     try { await t.run(job, arg); }
-    catch (e) { console.error(e); toast(errMsg(e), 1); this.msg('失敗：' + errMsg(e)); }
+    catch (e) { console.error(e); this.lastErr = errMsg(e); toast(errMsg(e), 1); this.msg('失敗：' + errMsg(e)); }
     finally {
-      this.job = null; $('#bar-cancel').hidden = true; this.prog(null);
+      document.documentElement.classList.remove('busy'); this.lastCancel = job.cancel; this.job = null; $('#bar-cancel').hidden = true; this.prog(null);
       const m = $('#bar-msg').textContent; this.refresh(); if (m) this.msg(m);
     }
   }
@@ -888,7 +894,7 @@ class FileList {
   }
   add(files) {
     if (this.single) { this.items.forEach(i => i.thumb && URL.revokeObjectURL(i.thumb)); this.items = []; files = files.slice(0, 1); }
-    for (const f of files) this.items.push({ id: ++_id, file: f, name: f.name || ('貼上_' + _id + '.png'), size: f.size, fmt: '', w: 0, h: 0, thumb: '', tag: '', err: '', host: !!f._host });
+    for (const f of files) this.items.push({ id: ++_id, file: f, name: f.name || ('貼上_' + _id + '.png'), size: f.size, fmt: '', w: 0, h: 0, thumb: '', tag: '', err: '', host: !!f._host, hid: f._hid || 0 });
     if (!this.sel || this.single) this.sel = this.items[0];
     this.render(); this.onChange && this.onChange();
     this.thumbs();
@@ -1596,6 +1602,7 @@ const extName = f => f === 'jpg' ? 'jpg' : f;
       const items = list.items.slice(); let done = 0, ok = 0;
       for (const it of items) {
         if (job.cancel) break;
+        res.src = it;
         Bar.msg(`轉換中 ${done + 1}/${items.length}：${it.name}`);
         try {
           const pages = await decodeAll(it.file);
@@ -1951,6 +1958,7 @@ const WM = (() => {
       const o = O(), q = opt('wm.q') / 100, items = list.items.slice(); let done = 0;
       for (const it of items) {
         if (job.cancel) break;
+        res.src = it;
         Bar.msg(`處理中 ${done + 1}/${items.length}：${it.name}`);
         try {
           const im = await decodeImage(it.file), fmt = outFmtFor(opt('wm.fmt'), im.fmt);
@@ -1999,6 +2007,7 @@ const WM = (() => {
       const o = O(), q = opt('resize.q') / 100, items = list.items.slice(); let done = 0;
       for (const it of items) {
         if (job.cancel) break;
+        res.src = it;
         Bar.msg(`縮放中 ${done + 1}/${items.length}：${it.name}`);
         try {
           const im = await decodeImage(it.file), fmt = outFmtFor(opt('resize.fmt'), im.fmt), t = target(im.w, im.h, o);
@@ -2143,10 +2152,12 @@ const WM = (() => {
       const items = list.items.filter(i => i.crop), q = opt('crop.q') / 100; let done = 0;
       for (const it of items) {
         if (job.cancel) break;
+        res.src = it;
         Bar.msg(`輸出中 ${done + 1}/${items.length}`);
         try {
           const im = await decodeImage(it.file), st = it.crop, fmt = outFmtFor(opt('crop.fmt'), im.fmt), r = st.rect;
           const W = Math.max(1, Math.round(r.w)), H = Math.max(1, Math.round(r.h));
+          if (JOB && !st.rot && !st.fh && !st.fv && W >= im.w - 1 && H >= im.h - 1) { im.close(); done++; continue; }
           const { c, x } = prepOut(W, H, fmt, '#ffffff');
           x.translate(-Math.round(r.x), -Math.round(r.y)); applyOrient(x, im.w, im.h, st.rot, st.fh, st.fv); x.drawImage(im.src, 0, 0); im.close();
           const b = await canvasBlob(c, fmt, q); c.width = 0;
@@ -2247,6 +2258,7 @@ const WM = (() => {
       const items = only || list.items.slice(); let done = 0;
       for (const it of items) {
         if (job.cancel) break;
+        res.src = it;
         Bar.msg(`清除中 ${done + 1}/${items.length}`);
         try {
           const r = await stripOne(it, opt('exif.ori'), opt('exif.icc'));
@@ -2300,7 +2312,7 @@ const WM = (() => {
     async run(job) {
       const items = list.items.slice(), q = opt('split.q') / 100; let total = 0;
       for (let ii = 0; ii < items.length; ii++) {
-        const it = items[ii]; if (job.cancel) break;
+        const it = items[ii]; if (job.cancel) break; res.src = it;
         try {
           const im = await decodeImage(it.file), fmt = outFmtFor(opt('split.fmt'), im.fmt), g = grid(im.w, im.h);
           const R = g.ys.length - 1, C = g.xs.length - 1, pad = String(Math.max(R, C)).length;
@@ -2364,6 +2376,7 @@ const WM = (() => {
     });
   }
   Tools.v2g = {
+    reset() { if (video) { video.pause(); video.removeAttribute('src'); video.load(); } video = null; file = null; if (url) URL.revokeObjectURL(url); url = null; stageEmpty(stage, '選擇影片'); est(); },
     add: f => { const v = f.find(x => /^video\//.test(x.type) || /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(x.name)); if (v) load(v); else toast('請選擇影片檔', 1); },
     onShow: est,
     state() { const n = frames(); return { label: '轉換', ok: !!video && n > 0, msg: !video ? '選擇影片開始' : n ? '' : '終點要大於起點' }; },
@@ -2414,6 +2427,7 @@ const WM = (() => {
       const fmt = opt('anim.fmt'), sp = +opt('anim.speed') || 1, mw = +opt('anim.w') || 0, items = list.items.slice(); let done = 0;
       for (const it of items) {
         if (job.cancel) break;
+        res.src = it;
         try {
           const d = await decodeAnim(it.file);
           let w = mw ? Math.min(mw, d.w) : d.w, h = Math.max(1, Math.round(d.h * w / d.w)); w = Math.max(1, Math.round(w));
@@ -3087,7 +3101,7 @@ const WM = (() => {
     state() { return { label: '輸出圖片', ok: true, msg: `${S.w}×${S.h}｜${S.fmt === 'png' ? 'PNG' : 'JPG'}` }; },
     run: exportCanvas
   };
-  window.PT = { S, H, get objs() { return objs; }, get selId() { return selId; }, undo, redo, selectTool, openAsCanvas, placeFile, flood, setZoom, composite };
+  window.PT = { S, H, get objs() { return objs; }, get selId() { return selId; }, undo, redo, selectTool, openAsCanvas, placeFile, flood, setZoom, composite, endText };
 })();
 
 /* ========== 啟動 ========== */
@@ -3112,6 +3126,37 @@ function boot() {
 boot();
 /* 對外介面：外殼把照片送進來、或請它把 HEIC／TIFF／PSD／RAW 轉成 JPEG */
 window.IK = {
+  /* ---- C1.9 工作桌模式：帶檔案進來 → 調設定 → finish() 一次套用並把結果交回 ---- */
+  async open(tool, files, nm) {
+    this.close(); JOB = { tool, nm: nm || '圖片' };
+    document.documentElement.classList.add('job');
+    showTool(tool); Bar.msg('');
+    if (tool === 'paint') { if (files.length) await PT.openAsCanvas(files[0]); else Tools.paint.onShow(); return; }
+    if (files.length) Tools[tool].add(files);
+    Bar.refresh();
+  },
+  dirty() { return !!(JOB && JOB.tool === 'paint' && PT.S.dirty); },
+  busy() { return !!Bar.job; },
+  async finish() {
+    if (!JOB) return { outs: [] };
+    if (Bar.job) return { err: '還在處理中' };
+    const t = JOB.tool, R = RS[t];
+    if (t === 'paint') { PT.endText(); if (!PT.S.dirty) return { outs: [] }; }
+    const st = Tools[t].state(); if (!st.ok) return { err: st.msg || '還沒有可以套用的內容' };
+    R.clear(); await Bar.run();
+    if (Bar.lastCancel) { R.clear(); return { cancel: 1 }; }
+    if (Bar.lastErr) return { err: Bar.lastErr };
+    const bad = R.items.filter(r => !r.blob).map(r => r.name);
+    return { bad, outs: R.ok().map(r => ({ hid: r.hid || 0, file: new File([r.blob], r.name, { type: r.blob.type }) })) };
+  },
+  cancelRun() { if (Bar.job) Bar.job.cancel = true; },
+  close() {
+    if (!JOB) return;
+    const t = JOB.tool; JOB = null; document.documentElement.classList.remove('job');
+    if (FLS[t]) FLS[t].clear(); if (RS[t]) RS[t].clear();
+    if (t === 'v2g') Tools.v2g.reset();
+    if (Tools[t].onHide) Tools[t].onHide();
+  },
   add(tool, files) { showTool(tool); addTo(tool, files, true); },
   /* 切換到照片／標註時，問要不要把這裡的圖帶過去 */
   pending() {

@@ -1,7 +1,7 @@
 {
   "name": "圖影轉PDF.HTML報告｜呈易科技",
   "short_name": "圖影轉PDF.HTML報告",
-  "description": "照片／影片抓格／GIF 壓縮後轉 PDF 或網頁報告，內含圖片工具（HEIC/RAW 轉檔、裁剪、浮水印、拼接）、標註量測、PDF 檢視。全程在裝置本機處理，可離線使用。",
+  "description": "照片、PDF、影片放在同一張工作桌：壓縮、標註量測、裁剪、浮水印、拼接、抓格、PDF 頁碼／簽名／合併，做完自動放回，最後輸出 PDF 或網頁報告。全程在裝置本機處理，可離線使用。",
   "lang": "zh-Hant-TW",
   "dir": "ltr",
   "start_url": "./",
@@ -83,7 +83,7 @@
   },
   "file_handlers": [
     {
-      "action": "./viewer.html?fh=1",
+      "action": "./index.html?fh=pdf",
       "accept": {
         "application/pdf": [
           ".pdf"

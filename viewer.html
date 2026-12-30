@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="圖影轉PDF.HTML報告">
-<title>現場PDF檢視器 C2.8</title>
+<title>現場PDF檢視器 C2.9</title>
 <style>
 :root{--pdv-brand:#0d6b6e;--pdv-brand-d:#095053;--pdv-bg:#eceff1;--pdv-panel:#fff;--pdv-line:#d5dbde;--pdv-txt:#1d2528;--pdv-dim:#6b7a80;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -26,6 +26,15 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--pdv-bg
   padding:9px 9px;border-radius:8px;cursor:pointer;font-family:inherit}
 #pdvRoot .btn:active{background:rgba(255,255,255,.22)}
 #pdvRoot .btn.on{background:rgba(255,255,255,.3)}
+#pdvDone,#pdvStepBack{display:none}
+#pdvRoot.emb #pdvBtnLib,#pdvRoot.emb #pdvBtnOpen,#pdvRoot.emb [data-act="toolbox"],#pdvRoot.emb [data-act="export"]{display:none}
+#pdvRoot.emb.lib #pdvBtnLib,#pdvRoot.emb.lib #pdvBtnOpen{display:block}
+#pdvRoot.emb #pdvDone{display:block;background:#fff;color:#0d6b6e;font-size:14.5px;font-weight:700;padding:9px 14px;margin-left:4px;white-space:nowrap}
+#pdvRoot.emb #pdvDone:active{background:#d9ecec}
+#pdvRoot.emb #pdvStepBack.on{display:block;font-size:13px;background:rgba(255,255,255,.16);white-space:nowrap}
+#pdvRoot.emb #pdvBack{font-size:14.5px;font-weight:700;white-space:nowrap}
+@media (min-width:900px){#pdvRoot.emb .sheet{left:auto;right:0;top:56px;bottom:48px;width:400px;max-width:none;max-height:none;border-radius:12px 0 0 12px;box-shadow:-8px 0 28px rgba(0,0,0,.2)}#pdvRoot.emb #pdvMask{background:transparent}}
+@media (max-width:520px){#pdvRoot.emb .bar .ttl{font-size:12px}#pdvRoot.emb .btn{padding:9px 7px}}
 
 #pdvView{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;position:relative}
 #pdvPages{transform-origin:50% 0;padding:8px 0 14px;min-height:100%;min-width:100%;width:max-content;margin:0 auto;
@@ -183,6 +192,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--pdv-bg
     <button class="btn" id="pdvBtnAnn" title="標註">✏️</button>
     <button class="btn" id="pdvBtnKit" title="PDF 工具組">🧰</button>
     <button class="btn" id="pdvBtnMore" title="更多">⋯</button>
+    <button class="btn" id="pdvStepBack" title="退回上一步">↶ 退一步</button>
+    <button class="btn" id="pdvDone" title="套用並放回工作桌">✓ 完成</button>
   </div>
 
   <div id="pdvSearchBar">
@@ -217,7 +228,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--pdv-bg
     <button class="tb" id="pdvEditSel" disabled>✎編輯</button>
     <button class="tb" id="pdvDelSel" disabled>🗑刪除</button>
     <button class="tb" id="pdvUndo">↶復原</button>
-    <button class="tb" id="pdvAnnDone">完成</button>
+    <button class="tb" id="pdvAnnDone">收起</button>
   </div>
 
   <div id="pdvView">
@@ -268,8 +279,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--pdv-bg
       <div class="row" data-act="shot"><div class="g"><b>高解析度截圖</b><small>整頁或目前畫面範圍，150／300／600 dpi，比手機螢幕截圖清楚得多</small></div></div>
       <div class="row" data-act="pages"><div class="g"><b>擷取頁面成新 PDF</b><small>挑指定頁另存，標註一起帶走</small></div></div>
       <div class="row" data-act="png"><div class="g"><b>匯出目前頁為圖片</b><small>照畫面解析度，最快</small></div></div>
-      <div class="row" data-act="toann"><div class="g"><b>送到工具箱「標註」</b><small>本頁轉成圖片交給標註工具，可量尺寸、放實尺</small></div></div>
-      <div class="row" data-act="topdf"><div class="g"><b>送到工具箱「轉 PDF」</b><small>本頁轉成圖片，和現場照片一起排版</small></div></div>
+      <div class="row" data-act="toann"><div class="g"><b>這頁轉圖片去標註</b><small>本頁轉成圖片，直接開標註，可量尺寸、放實尺</small></div></div>
+      <div class="row" data-act="topdf"><div class="g"><b>這頁轉圖片放到工作桌</b><small>和現場照片一起排版</small></div></div>
       <div class="row" data-act="toolbox"><div class="g"><b>回工具箱</b><small>壓縮／標註／轉 PDF</small></div></div>
       <div class="row" data-act="clearann"><div class="g"><b>清除本檔所有標註</b><small id="pdvAnnCnt"></small></div></div>
       <div class="row" data-act="info"><div class="g"><b>文件資訊</b></div></div>
@@ -365,6 +376,12 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--pdv-bg
 'use strict';
 var $=function(id){return document.getElementById(id);};
 var ROOT=$('pdvRoot'), VIEW=$('pdvView'), PAGES=$('pdvPages');
+/* C2.9 內嵌在「圖影轉PDF」工作桌裡：HOST＝外殼 TB，JOB＝目前這份檔的處理狀態 */
+var HOST=null, JOB=null;
+try{ if(window.parent!==window&&window.parent.TB&&window.parent.TB.deskAdd) HOST=window.parent.TB; }catch(e){}
+if(HOST) ROOT.classList.add('emb');
+function toDesk(files,msg,then){ HOST.deskAdd(files,JOB&&JOB.id,then); toast(msg||('已放到工作桌：'+(files.length>1?files.length+' 個檔案':files[0].name)),3200); }
+function stepUI(){ $('pdvStepBack').classList.toggle('on',!!(JOB&&JOB.steps.length)); }
 
 var PDV={
   doc:null, n:0, base:[], zoom:1, fit:'width', rot:0,
@@ -461,7 +478,7 @@ function saveState(){
 function pickFile(){ $('pdvFile').value=''; $('pdvFile').click(); }
 $('pdvFile').addEventListener('change',function(e){ var f=e.target.files&&e.target.files[0]; if(f) loadFile(f); });
 
-function loadFile(f){
+function loadFile(f){ return new Promise(function(done){
   spin(true,'讀取檔案…');
   var fr=new FileReader();
   fr.onload=function(){
@@ -470,20 +487,20 @@ function loadFile(f){
       return dbPut({key:key,name:f.name,size:f.size,data:u8,page:(old&&old.page)||1,ann:(old&&old.ann)||{},at:Date.now()})
         .then(function(){ return old; });
     }).catch(function(){return null;}).then(function(old){
-      openDoc(u8, f.name, key, (old&&old.page)||1, (old&&old.ann)||{});
+      openDoc(u8, f.name, key, (old&&old.page)||1, (old&&old.ann)||{}).then(done);
     });
   };
-  fr.onerror=function(){ spin(false); toast('檔案讀取失敗'); };
+  fr.onerror=function(){ spin(false); toast('檔案讀取失敗'); done(false); };
   fr.readAsArrayBuffer(f);
-}
+}); }
 
 function openDoc(u8, name, key, gotoPage, ann){
   spin(true,'開啟中…');
   PDV.bytes=u8;
-  initWorker().then(function(){ return getDoc(u8); }).then(function(doc){
+  return initWorker().then(function(){ return getDoc(u8); }).then(function(doc){
     PDV.doc=doc; PDV.n=doc.numPages; PDV.name=name; PDV.key=key;
     PDV.rendered={}; PDV.tasks={}; PDV.textCache={}; PDV.hits=[]; PDV.hitIdx=-1; PDV.q='';
-    PDV.rot=0; PDV.zoom=1; PDV.fit='width'; PDV.ann=ann||{}; PDV.undoStack=[];
+    PDV.rot=0; PDV.zoom=1; PDV.fit=(HOST&&window.innerWidth>=900)?'page':'width'; PDV.ann=ann||{}; PDV.undoStack=[];
     $('pdvTitle').textContent=name;
     $('pdvEmpty').style.display='none';
     return measure();
@@ -492,10 +509,11 @@ function openDoc(u8, name, key, gotoPage, ann){
     var p=Math.min(Math.max(1, gotoPage||1), PDV.n);
     if(p>1) setTimeout(function(){ gotoPg(p,true); }, 60);
     updNav(); spin(false);
-    toast(PDV.n+' 頁　'+(PDV.workerMode==='worker'?'背景執行緒':'主執行緒'));
+    if(!HOST) toast(PDV.n+' 頁　'+(PDV.workerMode==='worker'?'背景執行緒':'主執行緒'));
+    return true;
   }).catch(function(err){
     spin(false); console.error(err);
-    toast('無法開啟：'+(err&&err.message?err.message:'未知錯誤'), 3400);
+    toast('無法開啟：'+(err&&err.message?err.message:'未知錯誤'), 3400); return false;
   });
 }
 function getDoc(u8){
@@ -1006,6 +1024,7 @@ function dl(blob,fname){
   setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); },1500);
 }
 function shareOrDl(blob,fname,mime){
+  if(HOST){ toDesk([new File([blob],fname,{type:mime||blob.type})]); return; }
   try{
     var f=new File([blob],fname,{type:mime});
     if(navigator.canShare&&navigator.canShare({files:[f]})&&navigator.share){
@@ -1167,6 +1186,7 @@ function doSlim(dpi,q,list){
   }).then(function(bytes){
     spin(false);
     var orig=(PDV.bytes&&PDV.bytes.length)||0;
+    if(HOST&&JOB){ kitDone(bytes,'瘦身',(orig?fmtSize(orig)+' → ':'')+fmtSize(bytes.length)); return; }
     var nm=baseName()+'_瘦身_'+dpi+'dpi.pdf';
     shareOrDl(new Blob([bytes],{type:'application/pdf'}), nm, 'application/pdf');
     var pct=orig?Math.round((1-bytes.length/orig)*100):0;
@@ -1205,6 +1225,12 @@ function kitSave(doc){ return doc.save({useObjectStreams:false}); }
 /* 完成：下載 或 直接在檢視器打開接著處理 */
 function kitDone(bytes,suffix,msg){
   spin(false);
+  if(HOST&&JOB){                       /* 內嵌：直接套用到目前這份，畫面立刻看得到，可接著做下一個功能 */
+    JOB.steps.push({bytes:PDV.bytes,name:PDV.name,key:PDV.key,pg:PDV.cur,ann:PDV.ann,org:suffix==='整理'}); JOB.dirty=true;
+    openDoc(new Uint8Array(bytes),baseName().replace(/_(整理|分割|頁碼|浮水印|已簽名|裁切|遮蔽|已填寫|瘦身)$/,'')+'_'+suffix+'.pdf','tmp|'+Date.now(),PDV.cur,{})
+      .then(function(){ stepUI(); toast('已套用「'+suffix+'」'+(msg?'　'+msg:'')+'。可接著做其他處理，或按「✓ 完成」放回工作桌',3800); });
+    return;
+  }
   var nm=baseName()+'_'+suffix+'.pdf', blob=new Blob([bytes],{type:'application/pdf'});
   toolSheet('完成',
     '<div class="row"><div class="g"><b>'+nm+'</b><small>'+(msg?msg+'　':'')+fmtSize(bytes.length)+'</small></div></div>'+
@@ -1338,7 +1364,7 @@ function openOrg(){
     d.innerHTML='<div class="obar"><b id="orgTt">頁面管理</b>'+
       '<button id="orgAdd">＋ 合併 PDF</button><button id="orgBlank">＋ 空白頁</button>'+
       '<button id="orgRotAll">全部 ↻</button><button id="orgRev">反轉順序</button>'+
-      '<button id="orgOut" class="pri">輸出 PDF</button><button id="orgX">✕ 關閉</button></div>'+
+      '<button id="orgOut" class="pri">'+(HOST?'✓ 套用':'輸出 PDF')+'</button><button id="orgX">✕ 關閉</button></div>'+
       '<div class="ohint">拖曳縮圖可排序；↺ ↻ 旋轉、⧉ 複製、✕ 刪除。合併的 PDF 會接在最後，可再拖到想要的位置。</div>'+
       '<div class="ogrid" id="orgGrid"></div>'+
       '<input type="file" id="orgFi" accept="application/pdf,.pdf" multiple style="display:none">';
@@ -1522,6 +1548,7 @@ function doSplit(groups){
     },Promise.resolve());
   }).then(function(){
     if(files.length===1){ kitDone(files[0].data,'分割',''); return; }
+    if(HOST){ spin(false); toDesk(files.map(function(f){ return new File([f.data],baseName()+'_'+f.name,{type:'application/pdf'}); }),'已把 '+files.length+' 份 PDF 放到工作桌'); return; }
     kitDoneBlob(kitZip(files), baseName()+'_分割'+files.length+'份.zip', files.length+' 份 PDF');
   }).catch(kitFail);
 }
@@ -1537,7 +1564,7 @@ function askImgs(){
       '<button class="btn on" id="iJ">JPEG</button><button class="btn" id="iP">PNG</button></div>'+
     kitRangeRow('imR')+
     '<div class="row"><button class="btn on" id="imGo" style="flex:1">開始轉換</button></div>'+
-    '<div class="row"><div class="g"><small>多頁會打包成 ZIP，檔名 P001、P002…；標註一起畫上去。</small></div></div>',
+    '<div class="row"><div class="g"><small>'+(HOST?'每頁一張，直接放到工作桌':'多頁會打包成 ZIP，檔名 P001、P002…')+'；標註一起畫上去。</small></div></div>',
     function(){
       var dpi=150, fmt='image/jpeg';
       function info(){ var b=PDV.base[PDV.cur-1]||{w:595,h:842};
@@ -1577,6 +1604,7 @@ function doImgs(list,dpi,fmt){
       return kitRender(p,dpi,fmt,0.9).then(function(r){ files.push({name:'P'+pad3(p)+'.'+ext, data:r.data}); });
     });
   },Promise.resolve()).then(function(){
+    if(HOST){ spin(false); toDesk(files.map(function(f){ return new File([f.data],baseName()+'_'+f.name,{type:fmt}); }),'已把 '+files.length+' 張圖片放到工作桌'); return; }
     if(files.length===1){
       kitDoneBlob(new Blob([files[0].data],{type:fmt}), baseName()+'_P'+list[0]+'_'+dpi+'dpi.'+ext, dpi+' dpi');
       return;
@@ -2333,6 +2361,7 @@ function pageToFile(cb){
 }
 function sendTo(where){
   pageToFile(function(f){
+    if(HOST){ toDesk([f],'本頁已轉成圖片放到工作桌',where==='ann'?'ann':null); return; }
     spin(true,'交接中…');
     hoPut([f]).then(function(){
       location.href='./index.html#to='+where;
@@ -2342,7 +2371,13 @@ function sendTo(where){
     });
   });
 }
-$('pdvBack').onclick=function(){ location.href='./index.html'; };
+$('pdvBack').onclick=function(){ if(HOST){ HOST.layCancel(); return; } location.href='./index.html'; };
+if(HOST) $('pdvBack').textContent='✕ 取消';
+$('pdvDone').onclick=function(){ if(HOST) HOST.layDone(); };
+$('pdvStepBack').onclick=function(){
+  if(!JOB||!JOB.steps.length) return; var s=JOB.steps.pop(); if(!JOB.steps.length) JOB.dirty=false;
+  openDoc(s.bytes,s.name,s.key,s.pg,s.ann).then(function(){ stepUI(); toast('已退回上一步'); });
+};
 
 /* 從分享選單或工具箱送進來的 PDF */
 function hoTake(){
@@ -2382,7 +2417,7 @@ if(/[#&]open=1/.test(location.hash||'')){
   },200);
 }
 /* 桌面版「開啟方式」啟動 */
-if('launchQueue' in window){
+if(!HOST&&'launchQueue' in window){
   try{
     window.launchQueue.setConsumer(function(p){
       if(p&&p.files&&p.files.length) p.files[0].getFile().then(loadFile);
@@ -2569,7 +2604,7 @@ $('pdvSheetMore').addEventListener('click',function(e){
 /* ============ 拖放 / 鍵盤 ============ */
 ['dragenter','dragover'].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault(); ROOT.classList.add('drag'); }); });
 ['dragleave','drop'].forEach(function(ev){ document.addEventListener(ev,function(e){ e.preventDefault();
-  if(ev==='drop'){ var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]; if(f) loadFile(f); }
+  if(ev==='drop'){ var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]; if(f){ if(HOST&&!ROOT.classList.contains('lib')) toDesk(Array.prototype.slice.call(e.dataTransfer.files)); else loadFile(f); } }
   ROOT.classList.remove('drag'); }); });
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&PDV.modalOpen){ closeModal(); return; }
@@ -2590,6 +2625,77 @@ document.addEventListener('visibilitychange',function(){ if(document.hidden) sav
 try{ if(localStorage.getItem('pdv_night')==='1'){ PDV.night=true; ROOT.classList.add('night'); $('pdvNightLbl').textContent='開啟'; } }catch(e){}
 setTool('pen'); setColor('#e53935');
 window.PDV=PDV;
+
+/* ============ C2.9 給工作桌用的介面 ============ */
+function sideDoc(file){          /* 不動到目前畫面，另外開一份來算 */
+  return file.arrayBuffer().then(function(ab){ var u8=new Uint8Array(ab);
+    return initWorker().then(function(){
+      var o={data:u8,CMapReaderFactory:InlineCMapFactory,cMapPacked:true}, w=null;
+      if(PDV.workerMode==='worker') try{ w=new Worker(URL.createObjectURL(new Blob([$('pdvWorkerSrc').textContent],{type:'text/javascript'}))); o.worker=new pdfjsLib.PDFWorker({port:w}); }catch(e){ w=null; }
+      var end=function(d){ try{ if(w){ if(d) d.destroy(); w.terminate(); } else if(d) d.cleanup(); }catch(e){} };
+      return pdfjsLib.getDocument(o).promise.then(function(d){ d._end=function(){ end(d); }; return d; },function(e){ end(null); throw e; });
+    }); });
+}
+function sidePage(doc,p,dpi,fmt,q){
+  return doc.getPage(p).then(function(pg){
+    var vp1=pg.getViewport({scale:1}), sc=dpi/72, area=vp1.width*vp1.height*sc*sc;
+    if(area>40e6) sc*=Math.sqrt(40e6/area);
+    var vp=pg.getViewport({scale:sc}), cv=document.createElement('canvas');
+    cv.width=Math.max(1,Math.round(vp.width)); cv.height=Math.max(1,Math.round(vp.height));
+    var ctx=cv.getContext('2d',{alpha:false}); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+    return pg.render({canvasContext:ctx,viewport:vp}).promise.then(function(){ return new Promise(function(r){ cv.toBlob(r,fmt||'image/jpeg',q||.9); }); })
+      .then(function(b){ var o={blob:b,w:cv.width,h:cv.height,pw:vp1.width,ph:vp1.height,dpi:Math.round(sc*72)}; cv.width=1; cv.height=1; try{ pg.cleanup(); }catch(e){} return o; });
+  });
+}
+function seqPages(doc,fn,onp){ var i=0; return (function next(){ if(i>=doc.numPages) return Promise.resolve(); i++; if(onp) try{ onp(i,doc.numPages); }catch(e){}
+  return Promise.resolve(fn(i)).then(function(){ return new Promise(function(r){ setTimeout(r,0); }); }).then(next); })(); }
+window.VK={
+  /* 開一份檔（可直接進某個功能）；tool：org/num/wm/sig/crop/red/form/split/pages/imgs/shot/slim/ann/lib */
+  open:function(file,tool,id,extra){
+    sheet(null,false); try{ redEnd(); }catch(e){} try{ sigEnd(); }catch(e){} annBar(false);
+    if($('pdvOrg')) $('pdvOrg').classList.remove('on'); ORG=null;
+    JOB={id:id,dirty:false,steps:[],lib:!file}; stepUI();
+    ROOT.classList.toggle('lib',!file);
+    if(!file){ PDV.doc=null; PDV.n=0; PDV.key=null; PDV.ann={}; PAGES.innerHTML=''; $('pdvEmpty').style.display=''; $('pdvTitle').textContent='PDF 檔案庫'; updNav(); openLib(); return Promise.resolve(true); }
+    PAGES.innerHTML=''; $('pdvEmpty').style.display='none'; $('pdvTitle').textContent=file.name;
+    return loadFile(file).then(function(ok){
+      if(!ok) return false;
+      if(tool==='ann') annBar(true);
+      else if(tool==='org'&&extra&&extra.length){ openOrg();
+        return extra.reduce(function(pm,f){ return pm.then(function(){ return orgAddPdf(f); }); },Promise.resolve()).then(function(){ spin(false); orgDraw(); return true; }).catch(function(e){ kitFail(e); return true; }); }
+      else if(tool){ ({org:openOrg,split:askSplit,pages:askPages,imgs:askImgs,shot:askShot,slim:askSlim,num:askNum,wm:askWm,sig:askSig,crop:askCrop,red:startRedact,form:askForm})[tool](); }
+      return true;
+    });
+  },
+  dirty:function(){ return !!(PDV.doc&&JOB&&(JOB.dirty||annCount()>0)); },
+  finish:function(){
+    if(!PDV.doc||!JOB) return Promise.resolve({});
+    var ch=JOB.dirty||annCount()>0;
+    if(!ch&&!JOB.lib) return Promise.resolve({});
+    return new Promise(function(res,rej){
+      if(annCount()>0) exportPdf({cb:function(b){ spin(false); res(b); },err:function(e){ spin(false); rej(e); }}); else res(PDV.bytes);
+    }).then(function(b){ return {file:new File([b],PDV.name,{type:'application/pdf'}),changed:ch,merged:JOB.steps.some(function(x){ return x.org; })}; });
+  },
+  close:function(){ clearTimeout(saveT); if(PDV.key&&PDV.doc){ var k=PDV.key,pg=PDV.cur,an=PDV.ann; dbGet(k).then(function(o){ if(o){ o.page=pg; o.ann=an; o.at=Date.now(); dbPut(o); } }); }
+    sheet(null,false); try{ redEnd(); }catch(e){} try{ sigEnd(); }catch(e){} JOB=null; stepUI(); if($('pdvOrg')) $('pdvOrg').classList.remove('on'); ORG=null; },
+  /* 縮圖＋頁數（工作桌卡片用） */
+  thumb:function(file){ return sideDoc(file).then(function(d){ return sidePage(d,1,48,'image/jpeg',.8).then(function(o){ var n=d.numPages; d._end(); return {n:n,blob:o.blob}; }); }); },
+  /* 整頁重繪瘦身 */
+  slim:function(file,dpi,q,onp){
+    return sideDoc(file).then(function(d){ return PDFLib.PDFDocument.create().then(function(out){
+      return seqPages(d,function(p){ return sidePage(d,p,dpi,'image/jpeg',q/100).then(function(o){ return o.blob.arrayBuffer().then(function(ab){ return out.embedJpg(new Uint8Array(ab)); })
+        .then(function(im){ out.addPage([o.pw,o.ph]).drawImage(im,{x:0,y:0,width:o.pw,height:o.ph}); }); }); },onp)
+        .then(function(){ d._end(); return out.save({useObjectStreams:false}); });
+    }); }).then(function(b){ return new File([b],file.name.replace(/\.pdf$/i,'').replace(/_瘦身$/,'')+'_瘦身.pdf',{type:'application/pdf'}); });
+  },
+  /* 每頁轉圖片 */
+  images:function(file,dpi,fmt,onp){
+    var out=[],base=file.name.replace(/\.pdf$/i,''),ext=fmt==='image/png'?'png':'jpg';
+    return sideDoc(file).then(function(d){ return seqPages(d,function(p){ return sidePage(d,p,dpi,fmt,.9).then(function(o){ return o.blob.arrayBuffer().then(function(ab){
+      var u=new Uint8Array(ab); if(ext==='jpg') u=jpegSetDpi(u,o.dpi); out.push(new File([u],base+'_P'+pad3(p)+'.'+ext,{type:fmt})); }); }); },onp).then(function(){ d._end(); return out; }); });
+  }
+};
+try{ if(HOST&&HOST._vkReady) HOST._vkReady(window.VK); }catch(e){}
 })();
 </script>
 </body>
